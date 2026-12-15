@@ -1,0 +1,144 @@
+grammar;
+
+use crate::frontend::ast::*;
+
+match {
+  r"\s*" => {},
+  r"//[^\n\r]*[\n\r]*" => {},
+  _
+}
+
+pub CompUnit: CompUnit = <func_def: FuncDef> => CompUnit{ <> };
+
+FuncDef: FuncDef = {
+    <func_type: FuncType> <id: Ident> "(" ")" <block: Block> => {
+        FuncDef{<>}
+      }
+  }
+FuncType: FuncType = "int" => FuncType::Int;
+
+Block: Block = "{" <stmt: Stmt> "}" => Block { <> };
+
+Stmt: Stmt = "return" <exp: Exp> ";" => Stmt { <> };
+
+Exp: Exp = <l_or_exp: LOrExp> => Exp { l_or_exp };
+
+PrimaryExp: PrimaryExp = {
+    "(" <exp:Exp> ")" => PrimaryExp::Exp(Box::new(exp)),
+    <number:Number> => PrimaryExp::Number(number),
+};
+
+Number: u64 = IntConst;
+
+UnaryExp: UnaryExp = {
+    <pExp: PrimaryExp> => UnaryExp::PrimaryExp(pExp),
+    <uOp: UnaryOp> <uExp: UnaryExp> => UnaryExp::Unary{
+      op:  uOp,
+      exp: Box::new(uExp),
+    },
+  }
+
+UnaryOp: UnaryOp = {
+    "+" => UnaryOp::Plus,
+    "-" => UnaryOp::Minus,
+    "!" => UnaryOp::Not,
+  }
+
+MulOp: MulOp = {
+    "*" => MulOp::Mul,
+    "/" => MulOp::Div,
+    "%" => MulOp::Mod,
+  }
+
+AddOp: AddOp = {
+    "+" => AddOp::Add,
+    "-" => AddOp::Sub,
+  }
+
+MulExp: MulExp = {
+    <uExp: UnaryExp> => MulExp::UnaryExp(uExp),
+    <mExp: MulExp> <mOp: MulOp> <uExp: UnaryExp> => MulExp::Mul{
+      m_exp: Box::new(mExp),
+      op: mOp,
+      u_exp: Box::new(uExp),
+    },
+  }
+
+AddExp: AddExp = {
+    <mExp: MulExp> => AddExp::MulExp(mExp),
+    <aExp: AddExp> <aOp: AddOp> <mExp: MulExp> => AddExp::Add{
+      a_exp: Box::new(aExp),
+      op: aOp,
+      m_exp: Box::new(mExp),
+    }
+  }
+
+RelOp: RelOp = {
+    "<" => RelOp::Lt,
+    ">" => RelOp::Gt,
+    "<=" => RelOp::Le,
+    ">=" => RelOp::Ge,
+  }
+
+EqOp: EqOp = {
+    "==" => EqOp::Eq,
+    "!=" => EqOp::Ne,
+  }
+
+LAndOp: LAndOp = {
+    "&&" => LAndOp::And,
+  }
+
+LOrOp: LOrOp = {
+    "||" => LOrOp::Or,
+  }
+
+RelExp: RelExp = {
+    <aExp: AddExp> => RelExp::AddExp(aExp),
+    <rExp: RelExp> <rOp: RelOp> <aExp:AddExp> => RelExp::Rel{
+        r_exp: Box::new(rExp),
+        op: rOp,
+        a_exp: Box::new(aExp),
+      }
+  }
+
+EqExp: EqExp = {
+    <rExp: RelExp> => EqExp::RelExp(rExp),
+    <eExp: EqExp> <eOp: EqOp> <rExp: RelExp> => EqExp::Eq{
+        e_exp: Box::new(eExp),
+        op: eOp,
+        r_exp: Box::new(rExp),
+      }
+  }
+
+LAndExp: LAndExp = {
+    <eExp: EqExp> => LAndExp::EqExp(eExp),
+    <lExp: LAndExp> <lOp: LAndOp> <eExp: EqExp> => LAndExp::LAnd{
+        l_exp: Box::new(lExp),
+        op: lOp,
+        e_exp: Box::new(eExp),
+      }
+  }
+
+LOrExp: LOrExp = {
+    <laExp: LAndExp> => LOrExp::LAndExp(laExp),
+    <loExp: LOrExp> <loOp: LOrOp> <laExp: LAndExp> => LOrExp::LOr{
+        lo_exp: Box::new(loExp),
+        op: loOp,
+        la_exp: Box::new(laExp),
+      }
+  }
+
+// 如果匹配到标识符, 就返回这个字符串
+// 一对尖括号在此处指代的是正则表达式匹配到的字符串 (&str)
+// 关于尖括号到底代表什么, 请 RTFM
+Ident: String = r"[_a-zA-Z][_a-zA-Z0-9]*" => <>.to_string();
+
+// 对整数字面量的处理方式: 把匹配到的字符串按对应进制转换成数字
+IntConst: u64 = {
+  r"[1-9][0-9]*" => u64::from_str_radix(<>, 10).unwrap(),
+  r"0[0-7]*" => u64::from_str_radix(<>, 8).unwrap(),
+  r"0[xX][0-9a-fA-F]+" => u64::from_str_radix(&<>[2..], 16).unwrap(),
+}
+
+

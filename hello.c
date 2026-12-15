@@ -1,3 +1,3 @@
 int main(){
-  return 0;
+  return 3 - (5 / 2 + 3 * 8);
 }
